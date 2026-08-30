@@ -115,7 +115,7 @@ pnpm run dev
 > 说明：后端不保存原始音频；每个会议目录下只有一个 `meeting.pkl`，
 > 仅含片段文本、时间戳、说话人标签与声纹向量。
 
-## WebSocket 协议
+## 5. WebSocket 协议
 
 连接：`ws://localhost:8000/ws/audio?vad_threshold=10&rec_threshold=2`
 可选参数：`participants=<说话人id,逗号分隔>&spk_threshold=0.3`（会议参与者与匹配阈值；
@@ -145,7 +145,7 @@ pnpm run dev
 前端用片段 id 作为渲染 key；
 段落视图由前端按“同说话人 + 相邻间隔小于 `merge_gap_s`”本地分组生成。
 
-### 会议记录管理 API
+### 5.1 会议记录管理 API
 
 - `GET /api/meetings`：列出已保存的会议
 - `GET /api/meetings/{id}`：会议详情（含已保存的参与者与匹配阈值）
@@ -161,7 +161,7 @@ pnpm run dev
 全局时间戳无缝衔接。保存的会议状态按 `<MEETINGS_DIR>/<meeting_id>/` 存储
 （`meeting.pkl`）。
 
-### 说话人声纹库 API
+### 5.2 说话人声纹库 API
 
 - `GET /api/speakers`：列出所有说话人（含每条声纹的来源、时长与过短标记）
 - `POST /api/speakers`：新建说话人（`{"name": "张三"}`）
