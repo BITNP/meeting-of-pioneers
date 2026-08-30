@@ -1254,6 +1254,17 @@ button {
   font-weight: 600;
 }
 
+.hotword-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(194, 65, 12, 0.1);
+  color: var(--mop-accent);
+  font-weight: 600;
+}
+
 /* ── 首页声纹库卡片 ───────────────────────────────────── */
 .speaker-lib-section {
   margin-bottom: 34px;
@@ -1303,6 +1314,271 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* ── 首页热词库卡片 ───────────────────────────────────── */
+.hotword-lib-section {
+  margin-bottom: 34px;
+}
+
+.hotword-lib-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  border: 1px solid var(--mop-border);
+  border-radius: var(--mop-radius);
+  background: var(--mop-surface);
+  box-shadow: var(--mop-shadow-soft);
+}
+
+.hotword-lib-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(194, 65, 12, 0.12);
+  color: var(--mop-accent);
+}
+
+.hotword-lib-info {
+  flex: 1 1 260px;
+}
+
+.hotword-lib-info h2 {
+  margin: 0;
+  color: var(--mop-text-strong);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.hotword-lib-stats {
+  display: flex;
+  gap: 22px;
+}
+
+.hotword-lib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── 热词库列表 ───────────────────────────────────────── */
+.hotword-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hotword-card {
+  padding: 18px 20px;
+  border: 1px solid var(--mop-border);
+  border-radius: var(--mop-radius);
+  background: var(--mop-surface);
+  box-shadow: var(--mop-shadow-soft);
+}
+
+.hotword-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.hotword-card-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.hotword-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(194, 65, 12, 0.12);
+  color: var(--mop-accent);
+}
+
+.hotword-card-title {
+  margin: 0;
+  color: var(--mop-text-card);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.hotword-count-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(var(--mop-primary-rgb), 0.1);
+  color: var(--mop-primary-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hotword-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hotword-meta {
+  margin: 12px 0 0;
+  color: var(--mop-text-soft);
+  font-size: 12px;
+}
+
+.hotword-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.hotword-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border: 1px solid rgba(194, 65, 12, 0.2);
+  border-radius: 999px;
+  background: rgba(194, 65, 12, 0.06);
+  color: var(--mop-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hotword-tags.compact .hotword-tag {
+  padding: 2px 9px;
+  font-size: 11.5px;
+}
+
+.hotword-more {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mop-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── 新建/编辑热词库表单 ─────────────────────────────── */
+.hotword-form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hotword-count {
+  margin-bottom: 12px;
+  color: var(--mop-primary-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.text-area {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--mop-border-strong);
+  border-radius: 9px;
+  background: var(--mop-surface);
+  color: var(--mop-text-strong);
+  font: inherit;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.text-area:focus {
+  outline: none;
+  border-color: var(--mop-primary);
+  box-shadow: 0 0 0 3px rgba(var(--mop-primary-rgb), 0.16);
+}
+
+.dialog-field {
+  margin-bottom: 14px;
+}
+
+.dialog-field input,
+.dialog-field textarea {
+  margin-top: 4px;
+}
+
+.dialog-field input {
+  width: 100%;
+}
+
+/* ── 会议页热词库选择 ─────────────────────────────────── */
+.hotword-pick-list {
+  display: flex;
+  max-height: 300px;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hotword-pick-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid var(--mop-border);
+  border-radius: 9px;
+  background: var(--mop-paper);
+  cursor: pointer;
+}
+
+.hotword-pick-row:hover {
+  border-color: rgba(194, 65, 12, 0.4);
+}
+
+.hotword-pick-row.checked {
+  border-color: rgba(194, 65, 12, 0.55);
+  background: rgba(194, 65, 12, 0.06);
+}
+
+.hotword-pick-row input {
+  flex: none;
+  margin-top: 3px;
+}
+
+.hotword-pick-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(194, 65, 12, 0.1);
+  color: var(--mop-accent);
+}
+
+.hotword-pick-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.hotword-pick-name {
+  color: var(--mop-text-strong);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.hotword-pick-name .muted-text {
+  margin-left: 7px;
+  font-weight: 400;
 }
 
 /* ── Toast ────────────────────────────────────────────── */

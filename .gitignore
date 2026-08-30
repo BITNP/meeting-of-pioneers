@@ -151,6 +151,9 @@ backend/meetings/
 # 说话人声纹库（保存到磁盘的数据）
 backend/speakers/
 
+# 热词库（保存到磁盘的数据）
+backend/hotwords/
+
 # 前端依赖与构建产物
 frontend/node_modules/
 frontend/dist/

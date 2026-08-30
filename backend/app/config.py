@@ -75,6 +75,10 @@ class Settings:
     speakers_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("SPEAKERS_DIR", "speakers"))
     )
+    #: 热词库保存目录
+    hotwords_dir: Path = field(
+        default_factory=lambda: Path(os.environ.get("HOTWORDS_DIR", "hotwords"))
+    )
 
     #: FunASR ClusterBackend 的余弦相似度合并阈值
     cluster_merge_thr: float = field(

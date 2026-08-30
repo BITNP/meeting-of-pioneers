@@ -31,6 +31,7 @@ import numpy as np
 
 from .buffer import AudioBuffer
 from .config import Settings
+from .hotword_store import HotwordStore
 from .models import ModelManager
 from .speaker_store import SpeakerStore
 from .store import MeetingStore
@@ -52,8 +53,11 @@ class SessionProcessor(threading.Thread):
         meeting_title: str = "",
         speaker_store: Optional[SpeakerStore] = None,
         participant_ids: Optional[list[str]] = None,
+        hotword_store: Optional[HotwordStore] = None,
+        hotword_ids: Optional[list[str]] = None,
         spk_threshold: Optional[float] = None,
         participants_explicit: bool = False,
+        hotwords_explicit: bool = False,
         spk_threshold_explicit: bool = False,
     ):
         super().__init__(name=f"session-{session_id[:8]}", daemon=True)
@@ -97,6 +101,12 @@ class SessionProcessor(threading.Thread):
         # 会议参与者声纹匹配（说话人声纹库）
         self.speaker_store = speaker_store
         self.participant_ids: list[str] = list(participant_ids or [])
+        # 会议热词库（热词识别）：开会时按库选择，注入 ASR hotword 参数
+        self.hotword_store: Optional[HotwordStore] = hotword_store
+        self.hotword_ids: list[str] = list(hotword_ids or [])
+        self._hotword_str: str = ""
+        # 单次会话最多注入的热词数，防止热词过多影响识别速度/效果
+        self._hotword_limit = 200
         self.spk_threshold: float = float(
             spk_threshold
             if spk_threshold is not None
@@ -108,6 +118,7 @@ class SessionProcessor(threading.Thread):
         self._unknown_index: dict[int, int] = {}
         # 前端是否显式传入了参与者/阈值；未传入时允许从会议保存的状态恢复
         self._participants_explicit = participants_explicit
+        self._hotwords_explicit = hotwords_explicit
         self._spk_threshold_explicit = spk_threshold_explicit
 
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
@@ -205,6 +216,7 @@ class SessionProcessor(threading.Thread):
             "sample_rate": self.settings.sample_rate,
             "merge_gap_s": self.settings.merge_gap_s,
             "participant_ids": list(self.participant_ids),
+            "hotword_ids": list(self.hotword_ids),
             "spk_threshold": float(self.spk_threshold),
             "participant_label_map": dict(self._participant_label_map),
             "unknown_index": dict(self._unknown_index),
@@ -253,6 +265,8 @@ class SessionProcessor(threading.Thread):
         self._speaker_seg_ids = {}
         if not self._participants_explicit:
             self.participant_ids = list(state.get("participant_ids") or [])
+        if not self._hotwords_explicit:
+            self.hotword_ids = list(state.get("hotword_ids") or [])
         if not self._spk_threshold_explicit:
             self.spk_threshold = float(state.get("spk_threshold", self.spk_threshold))
         self._participant_label_map = {
@@ -278,6 +292,25 @@ class SessionProcessor(threading.Thread):
         # 参与者可能已被删除，同步过滤
         self.participant_ids = [p["id"] for p in self._participants]
 
+    def load_hotwords(self) -> None:
+        """从热词库加载被选择的库，合并成空格分隔的热词串注入 ASR。"""
+        if not self.hotword_store or not self.hotword_ids:
+            self._hotword_str = ""
+            return
+        words = self.hotword_store.get_words_for_meeting(
+            self.hotword_ids, limit=self._hotword_limit
+        )
+        # 热词库可能已被删除，只保留仍然存在的库
+        valid_ids = {lib["id"] for lib in self.hotword_store.list_hotwords()}
+        self.hotword_ids = [hid for hid in self.hotword_ids if hid in valid_ids]
+        self._hotword_str = " ".join(words)
+        if len(words) >= self._hotword_limit:
+            logger.warning(
+                "[%s] hotwords capped at %d, rest ignored",
+                self.session_id[:8],
+                self._hotword_limit,
+            )
+
     def rebuild_labels(self) -> None:
         """恢复会议后按当前参与者/阈值重新计算一遍说话人标签。"""
         if self.segments:
@@ -297,7 +330,7 @@ class SessionProcessor(threading.Thread):
             return False
 
         # 对整段缓冲做一次 ASR（内部 fsmn-vad 切句 + 标点恢复）
-        sentences = self.models.transcribe_sentences(audio)
+        sentences = self.models.transcribe_sentences(audio, hotword=self._hotword_str or None)
         local_end = 0
         for sentence in sentences:
             start_ms = int(sentence["start"])

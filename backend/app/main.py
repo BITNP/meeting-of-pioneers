@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .buffer import AudioBuffer
 from .config import Settings, make_settings
+from .hotword_store import HotwordStore
 from .models import ModelManager
 from .processor import SessionProcessor
 from .speaker_store import SpeakerStore
@@ -41,6 +42,7 @@ settings = make_settings()
 models = ModelManager(settings)
 meeting_store = MeetingStore(settings.meetings_dir)
 speaker_store = SpeakerStore(settings.speakers_dir)
+hotword_store = HotwordStore(settings.hotwords_dir)
 sessions: dict[str, "Session"] = {}
 # 正在直播的会议（meeting_id -> Session），用于保存/导出时拿最新状态
 meeting_sessions: dict[str, "Session"] = {}
@@ -59,9 +61,12 @@ class Session:
         meeting_title: str = "",
         meeting_store: Optional[MeetingStore] = None,
         speaker_store: Optional[SpeakerStore] = None,
+        hotword_store: Optional[HotwordStore] = None,
         participant_ids: Optional[list[str]] = None,
+        hotword_ids: Optional[list[str]] = None,
         spk_threshold: Optional[float] = None,
         participants_explicit: bool = False,
+        hotwords_explicit: bool = False,
         spk_threshold_explicit: bool = False,
     ):
         self.id = session_id
@@ -92,8 +97,11 @@ class Session:
             meeting_title=meeting_title,
             speaker_store=speaker_store,
             participant_ids=participant_ids,
+            hotword_store=hotword_store,
+            hotword_ids=hotword_ids,
             spk_threshold=spk_threshold,
             participants_explicit=participants_explicit,
+            hotwords_explicit=hotwords_explicit,
             spk_threshold_explicit=spk_threshold_explicit,
         )
 
@@ -102,6 +110,7 @@ class Session:
         if state is not None:
             self.processor.load_state(state)
         self.processor.load_participants()
+        self.processor.load_hotwords()
         # 恢复历史段后按当前参与者/阈值重算标签，保证续记与会话内逻辑一致
         self.processor.rebuild_labels()
         self.processor.start()
@@ -132,6 +141,7 @@ async def health() -> dict:
         "cluster_merge_thr": settings.cluster_merge_thr,
         "meetings_dir": str(settings.meetings_dir),
         "speakers_dir": str(settings.speakers_dir),
+        "hotwords_dir": str(settings.hotwords_dir),
         "min_speaker_audio_s": settings.min_speaker_audio_s,
         "spk_match_threshold": settings.spk_match_threshold,
         "models": models.loaded_state(),
@@ -385,6 +395,53 @@ async def delete_speaker_vector(speaker_id: str, vector_id: str) -> dict:
 
 
 # ═══════════════════════════════════════════════════════════════════
+# 热词库管理
+# ═══════════════════════════════════════════════════════════════════
+@app.get("/api/hotwords")
+async def list_hotwords() -> dict:
+    libraries = await asyncio.get_running_loop().run_in_executor(
+        None, hotword_store.list_hotwords
+    )
+    return {"hotwords": libraries}
+
+
+@app.post("/api/hotwords")
+async def create_hotword_library(payload: Optional[dict] = None) -> dict:
+    name = (payload or {}).get("name", "") or ""
+    words = (payload or {}).get("words") or []
+    library = await asyncio.get_running_loop().run_in_executor(
+        None, hotword_store.create, name, words
+    )
+    return {"hotword": library}
+
+
+@app.patch("/api/hotwords/{hotword_id}")
+async def update_hotword_library(hotword_id: str, payload: Optional[dict] = None) -> dict:
+    if not hotword_store.valid_id(hotword_id):
+        raise HTTPException(status_code=400, detail="invalid hotword id")
+    name = (payload or {}).get("name")
+    words = (payload or {}).get("words")
+    library = await asyncio.get_running_loop().run_in_executor(
+        None, hotword_store.update, hotword_id, name, words
+    )
+    if library is None:
+        raise HTTPException(status_code=404, detail="hotword library not found")
+    return {"hotword": library}
+
+
+@app.delete("/api/hotwords/{hotword_id}")
+async def delete_hotword_library(hotword_id: str) -> dict:
+    if not hotword_store.valid_id(hotword_id):
+        raise HTTPException(status_code=400, detail="invalid hotword id")
+    ok = await asyncio.get_running_loop().run_in_executor(
+        None, hotword_store.delete, hotword_id
+    )
+    if not ok:
+        raise HTTPException(status_code=404, detail="hotword library not found")
+    return {"ok": True}
+
+
+# ═══════════════════════════════════════════════════════════════════
 # 实时音频 WebSocket
 # ═══════════════════════════════════════════════════════════════════
 @app.websocket("/ws/audio")
@@ -396,6 +453,7 @@ async def ws_audio(
     meeting_id: Optional[str] = Query(default=None),
     title: Optional[str] = Query(default=None),
     participants: Optional[str] = Query(default=None),
+    hotwords: Optional[str] = Query(default=None),
     spk_threshold: Optional[float] = Query(default=None),
 ):
     await websocket.accept()
@@ -431,6 +489,12 @@ async def ws_audio(
     else:
         participant_ids = list((loaded_state or {}).get("participant_ids") or [])
     participants_explicit = participants is not None
+    # 热词库：优先使用前端显式传入的选择，否则回退到会议已保存的设置
+    if hotwords is not None:
+        hotword_ids = [h.strip() for h in hotwords.split(",") if h.strip()]
+    else:
+        hotword_ids = list((loaded_state or {}).get("hotword_ids") or [])
+    hotwords_explicit = hotwords is not None
     if spk_threshold is not None:
         match_thr = float(spk_threshold)
     else:
@@ -452,9 +516,12 @@ async def ws_audio(
         meeting_title=meeting_title,
         meeting_store=meeting_store,
         speaker_store=speaker_store,
+        hotword_store=hotword_store,
         participant_ids=participant_ids,
+        hotword_ids=hotword_ids,
         spk_threshold=match_thr,
         participants_explicit=participants_explicit,
+        hotwords_explicit=hotwords_explicit,
         spk_threshold_explicit=spk_threshold_explicit,
     )
     sessions[sid] = session
@@ -477,6 +544,8 @@ async def ws_audio(
             "participants": [
                 {"id": p["id"], "name": p["name"]} for p in session.processor._participants
             ],
+            "hotword_ids": session.processor.hotword_ids,
+            "hotwords": hotword_store.get_summaries(session.processor.hotword_ids),
             "spk_threshold": session.processor.spk_threshold,
             "min_speaker_audio_s": settings.min_speaker_audio_s,
         }

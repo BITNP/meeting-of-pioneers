@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { downloadUrl, meetingsApi, speakersApi } from '@/api/client'
+import { downloadUrl, hotwordsApi, meetingsApi, speakersApi } from '@/api/client'
 import { RealtimeClient } from '@/api/ws'
 import { startMicRecording } from '@/audio/recorder'
 import AppIcon from '@/components/AppIcon.vue'
 import { speakerColor } from '@/speaker/clustering'
-import type { Paragraph, Segment, ServerReady, ServerTranscript, Speaker } from '@/types'
+import type {
+  HotwordLibrary,
+  Paragraph,
+  Segment,
+  ServerReady,
+  ServerTranscript,
+  Speaker,
+} from '@/types'
 
 const props = defineProps<{ id: string }>()
 const route = useRoute()
@@ -33,8 +40,11 @@ const transcriptMeta = ref({ paragraphs: 0, segments: 0 })
 const transcriptEl = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const speakers = ref<Speaker[]>([])
+const hotwords = ref<HotwordLibrary[]>([])
 const showParticipants = ref(false)
 const selectedParticipantIds = ref<string[]>([])
+const showHotwords = ref(false)
+const selectedHotwordIds = ref<string[]>([])
 const spkThreshold = ref(0.3)
 const applying = ref(false)
 
@@ -75,6 +85,12 @@ const participantNames = computed(() => {
     .map((id) => byId.get(id))
     .filter((n): n is string => Boolean(n))
 })
+const hotwordNames = computed(() => {
+  const byId = new Map(hotwords.value.map((h) => [h.id, h.name]))
+  return selectedHotwordIds.value
+    .map((id) => byId.get(id))
+    .filter((n): n is string => Boolean(n))
+})
 
 function wsUrl(): string {
   const params = new URLSearchParams({
@@ -82,6 +98,7 @@ function wsUrl(): string {
     rec_threshold: String(recThreshold.value),
     meeting_id: props.id,
     participants: selectedParticipantIds.value.join(','),
+    hotwords: selectedHotwordIds.value.join(','),
     spk_threshold: String(spkThreshold.value),
   })
   if (WS_BASE) {
@@ -172,14 +189,17 @@ async function loadMeetingConfig(): Promise<void> {
   try {
     const { meeting } = await meetingsApi.get(props.id)
     selectedParticipantIds.value = meeting.participant_ids ?? []
+    selectedHotwordIds.value = meeting.hotword_ids ?? []
     spkThreshold.value = meeting.spk_threshold ?? 0.3
   } catch {
-    // 新会议尚无配置，使用默认值（阈值 0.3、不选参与者）
+    // 新会议尚无配置，使用默认值（阈值 0.3、不选参与者/热词库）
     selectedParticipantIds.value = []
+    selectedHotwordIds.value = []
     spkThreshold.value = 0.3
   }
   try {
     speakers.value = (await speakersApi.list()).speakers
+    hotwords.value = (await hotwordsApi.list()).hotwords
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   }
@@ -192,6 +212,13 @@ function toggleParticipant(id: string): void {
   selectedParticipantIds.value = [...next]
 }
 
+function toggleHotword(id: string): void {
+  const next = new Set(selectedHotwordIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedHotwordIds.value = [...next]
+}
+
 /** 应用参与者配置：保存到会议并重连（重连后后端按新配置重算标签）。 */
 async function applyParticipants(): Promise<void> {
   if (recording.value || applying.value) return
@@ -202,6 +229,23 @@ async function applyParticipants(): Promise<void> {
     await saveMeeting(true)
     connect()
     showToast('已应用参与者设置')
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    applying.value = false
+  }
+}
+
+/** 应用热词库配置：保存到会议并重连（重连后后端按新热词识别）。 */
+async function applyHotwords(): Promise<void> {
+  if (recording.value || applying.value) return
+  applying.value = true
+  error.value = ''
+  try {
+    showHotwords.value = false
+    await saveMeeting(true)
+    connect()
+    showToast('已应用热词库设置')
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -298,6 +342,7 @@ function connect(autostart = false): void {
       meetingTitle.value = msg.title ?? '未命名会议'
       mergeGapS.value = msg.merge_gap_s || 2
       if (msg.participant_ids) selectedParticipantIds.value = msg.participant_ids
+      if (msg.hotword_ids) selectedHotwordIds.value = msg.hotword_ids
       if (msg.spk_threshold !== undefined) spkThreshold.value = msg.spk_threshold
       status.value = 'idle'
       // 从首页「新建/继续」进入，或结束录音后再次点击「开始录音」时自动开始录音
@@ -381,6 +426,10 @@ onBeforeUnmount(() => stopInternal())
               <AppIcon name="users" :size="13" />
               参与者：{{ participantNames.join('、') }}
             </span>
+            <span v-if="hotwordNames.length > 0" class="hotword-chip">
+              <AppIcon name="flame" :size="13" />
+              热词库：{{ hotwordNames.join('、') }}
+            </span>
           </p>
         </div>
       </div>
@@ -445,6 +494,14 @@ onBeforeUnmount(() => stopInternal())
       >
         <AppIcon name="users" :size="15" />
         参与者{{ selectedParticipantIds.length > 0 ? `（${selectedParticipantIds.length} 人 · ${spkThreshold}）` : '' }}
+      </button>
+      <button
+        class="btn btn-ghost"
+        :title="recording ? '停止录音后才能修改热词库' : '选择热词库，识别时优先输出热词'"
+        @click="showHotwords = true"
+      >
+        <AppIcon name="flame" :size="15" />
+        热词库{{ selectedHotwordIds.length > 0 ? `（${selectedHotwordIds.length} 个）` : '' }}
       </button>
       <button class="btn btn-ghost" :disabled="segments.length === 0" @click="clearTranscript">
         清空
@@ -538,6 +595,65 @@ onBeforeUnmount(() => stopInternal())
             class="btn btn-primary"
             :disabled="recording || applying"
             @click="applyParticipants"
+          >
+            {{ applying ? '应用中…' : '应用并重连' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showHotwords" class="dialog-backdrop" @click.self="showHotwords = false">
+      <div class="dialog dialog-wide">
+        <h3>会议热词库</h3>
+        <p class="dialog-sub">
+          选中热词库后，识别时引擎会优先输出库中的热词，适合包含大量专有名词、
+          人名或产品名的会议。可同时选择多个热词库（同一会议最多 200 个热词）。
+        </p>
+        <div class="hotword-pick-list">
+          <label
+            v-for="lib in hotwords"
+            :key="lib.id"
+            class="hotword-pick-row"
+            :class="{ checked: selectedHotwordIds.includes(lib.id) }"
+          >
+            <input
+              type="checkbox"
+              :checked="selectedHotwordIds.includes(lib.id)"
+              @change="toggleHotword(lib.id)"
+            />
+            <span class="hotword-pick-icon"><AppIcon name="flame" :size="15" /></span>
+            <span class="hotword-pick-info">
+              <span class="hotword-pick-name">
+                {{ lib.name }}
+                <span class="muted-text">{{ lib.word_count }} 个热词</span>
+              </span>
+              <span v-if="lib.words.length > 0" class="hotword-tags compact">
+                <span
+                  v-for="w in lib.words.slice(0, 5)"
+                  :key="w"
+                  class="hotword-tag"
+                >
+                  {{ w }}
+                </span>
+                <span v-if="lib.words.length > 5" class="hotword-more">
+                  +{{ lib.words.length - 5 }}
+                </span>
+              </span>
+            </span>
+          </label>
+          <div v-if="hotwords.length === 0" class="empty-state small">
+            <p>还没有热词库，请先在首页「新建热词库」中添加。</p>
+          </div>
+        </div>
+        <p v-if="recording" class="hint-text warn-text">
+          录音中不能修改热词库，请先停止录音。
+        </p>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" @click="showHotwords = false">取消</button>
+          <button
+            class="btn btn-primary"
+            :disabled="recording || applying"
+            @click="applyHotwords"
           >
             {{ applying ? '应用中…' : '应用并重连' }}
           </button>

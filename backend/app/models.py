@@ -66,13 +66,14 @@ class ModelManager:
                 logger.info("ASR model loaded in %.1fs", time.time() - t0)
             return self._asr
 
-    def transcribe(self, samples: np.ndarray) -> str:
+    def transcribe(self, samples: np.ndarray, hotword: str | None = None) -> str:
         """对一段 16k 单声道 float32 音频做 ASR（fsmn-vad 内部分段 + 标点恢复）。"""
         if samples is None or len(samples) == 0:
             return ""
         with self._infer_lock:
             res = self._load_asr().generate(
                 input=samples,
+                hotword=hotword or None,
                 cache={},
                 disable_pbar=True,
             )
@@ -81,16 +82,20 @@ class ModelManager:
             text = res[0].get("text", "") or ""
         return clean_asr_text(text)
 
-    def transcribe_sentences(self, samples: np.ndarray) -> list[dict]:
+    def transcribe_sentences(
+        self, samples: np.ndarray, hotword: str | None = None
+    ) -> list[dict]:
         """对一段 16k 单声道 float32 音频做 ASR，返回带时间戳的句子列表。
 
         返回 [{"start": ms, "end": ms, "text": str}, ...]。
+        hotword 为空格分隔的热词字符串（如 "达摩院 魔搭"），为空时不启用热词。
         """
         if samples is None or len(samples) == 0:
             return []
         with self._infer_lock:
             res = self._load_asr().generate(
                 input=samples,
+                hotword=hotword or None,
                 sentence_timestamp=True,
                 cache={},
                 disable_pbar=True,

@@ -102,7 +102,7 @@ class MeetingStore:
         return meta if isinstance(meta, dict) else None
 
     def get_meeting(self, meeting_id: str) -> dict | None:
-        """返回会议摘要 + 参与者设置，供前端初始化“会议参与者”选择。"""
+        """返回会议摘要 + 参与者/热词库设置，供前端初始化会议配置。"""
         payload = self._read_payload(meeting_id)
         if payload is None:
             return None
@@ -114,6 +114,7 @@ class MeetingStore:
             "created_at": meta.get("created_at"),
             "updated_at": meta.get("updated_at"),
             "participant_ids": list(state.get("participant_ids") or []),
+            "hotword_ids": list(state.get("hotword_ids") or []),
             "spk_threshold": float(state.get("spk_threshold", 0.3)),
         }
 

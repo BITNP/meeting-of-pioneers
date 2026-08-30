@@ -18,6 +18,9 @@
 - **说话人声纹库**：可为每个说话人保存**多条声纹特征向量**；新建说话人支持**现场录音**（浏览器采集 PCM，后端 cam++ 提取 192 维声纹）或**从已保存会议中选取一条/多条 segment**（直接复用记录中的声纹向量）
 - **过短语音提示**：录音或片段时长低于配置的 `MIN_SPEAKER_AUDIO_S`（默认 5 秒，代码中是参数而非写死）时，前端会明确标记「语音过短，声纹特征可能不准确」，但仍可保存
 - **会议参与者标注**：会议页可从声纹库勾选一个或多个说话人作为「会议参与者」，并可修改匹配阈值（默认 0.3）；后端对每个 segment 先与参与者全部声纹做余弦相似度匹配，超过阈值直接标注为参与者姓名，未匹配的才进入 FunASR 聚类并分配「未知说话人1 / 未知说话人2 …」（未选择参与者时保持「说话人N」）
+- **热词库**：可为专有名词、人名、产品名等建立热词库；会议页可勾选一个或多个热词库，
+  识别时把热词注入 SeACo-Paraformer 的 `hotword` 参数（空格分隔，同一会议最多 200 个），
+  提升热词的召回率与准确率
 
 ## 2. 项目结构
 
@@ -30,10 +33,12 @@ backend/                 FastAPI 后端
     models.py            paraformer+fsmn-vad+punc / cam++ / ClusterBackend 管理
     config.py            阈值、聚类与模型路径配置
     speaker_store.py     说话人声纹库持久化（每条向量含来源/时长/过短标记）
+    hotword_store.py     热词库持久化（名称 + 热词列表，去重/上限 200）
 frontend/                Vue 3 + Vite 前端
   src/router/            多页面路由（首页 / 会议页）
   src/pages/             HomePage（会议管理）、MeetingPage（实时记录）、
-                         SpeakersPage（说话人管理）、SpeakerNewPage（新建说话人）
+                         SpeakersPage（说话人管理）、SpeakerNewPage（新建说话人）、
+                         HotwordsPage（热词库管理）、HotwordNewPage（新建热词库）
   src/api/               会议 REST API 与 WebSocket 客户端
   src/audio/             麦克风采集与 16k 降采样（AudioWorklet）
   src/speaker/           说话人展示标签与颜色
@@ -93,6 +98,7 @@ uv run example/stream_test.py
 - `CLUSTER_MERGE_THR`：ClusterBackend 余弦相似度合并阈值（默认 0.78）
 - `MEETINGS_DIR`：会议记录保存目录（默认 `backend/meetings`，已加入 .gitignore）
 - `SPEAKERS_DIR`：说话人声纹库保存目录（默认 `backend/speakers`，已加入 .gitignore）
+- `HOTWORDS_DIR`：热词库保存目录（默认 `backend/hotwords`，已加入 .gitignore）
 - `MIN_SPEAKER_AUDIO_S`：说话人录音/片段低于该时长（秒）时提示声纹可能不准确（默认 5）
 - `SPK_MATCH_THRESHOLD`：会议参与者声纹匹配的默认余弦相似度阈值（默认 0.3，前端可改）
 - `ASR_MODEL` / `FSMN_VAD_MODEL` / `PUNC_MODEL` / `SPK_MODEL`：覆盖模型名或本地路径
@@ -109,6 +115,7 @@ pnpm run dev
 - 首页/顶栏可进入**说话人声纹库**：新建说话人（现场录音或从会议片段导入）与管理说话人；
 - 进入会议页后点击「开始录音」并允许麦克风权限，说话后停顿 2 秒以上即可生成片段；
 - 录音前可点击「参与者」从声纹库勾选会议参与者并调整匹配阈值，应用后会自动重连并按新配置重算标签；
+- 录音前也可点击「热词库」从热词库勾选一个或多个热词库，应用后会自动重连，识别时优先输出热词；
 - 默认显示片段视图，可点击「段落视图」按说话人把相邻片段合并展示；
 - 录音过程中可随时「保存会议」，停止录音时后端会自动保存。
 
@@ -119,7 +126,7 @@ pnpm run dev
 
 连接：`ws://localhost:8000/ws/audio?vad_threshold=10&rec_threshold=2`
 可选参数：`participants=<说话人id,逗号分隔>&spk_threshold=0.3`（会议参与者与匹配阈值；
-未传时回退到会议已保存的设置）
+未传时回退到会议已保存的设置）；`hotwords=<热词库id,逗号分隔>`（会议热词库，未传时同样回退到已保存设置）
 
 - 客户端 → 服务端：二进制数据，16kHz 单声道 Int16 小端 PCM，分块发送
 - 客户端 → 服务端：文本 `{"type": "stop"}` 请求收尾（处理剩余音频、自动保存、推送最终 transcript 后关闭）
@@ -148,7 +155,7 @@ pnpm run dev
 ### 5.1 会议记录管理 API
 
 - `GET /api/meetings`：列出已保存的会议
-- `GET /api/meetings/{id}`：会议详情（含已保存的参与者与匹配阈值）
+- `GET /api/meetings/{id}`：会议详情（含已保存的参与者、热词库与匹配阈值）
 - `GET /api/meetings/{id}/segments`：会议片段摘要（不含声纹，供导入说话人时选择）
 - `POST /api/meetings`：新建会议记录（`{"title": "..."}`）
 - `POST /api/meetings/{id}/save`：把当前直播状态保存到磁盘
@@ -175,3 +182,14 @@ pnpm run dev
 
 每条声纹向量的 `short` 字段表示时长低于 `MIN_SPEAKER_AUDIO_S`（默认 5 秒），
 此时前端会展示「语音过短，声纹特征可能不准确」的警告标识。
+
+### 5.3 热词库 API
+
+- `GET /api/hotwords`：列出所有热词库（含热词列表与数量）
+- `POST /api/hotwords`：新建热词库（`{"name": "产品术语", "words": ["大模型", "多模态"]}`）
+- `PATCH /api/hotwords/{id}`：更新名称与热词列表（字段均可省略，`{"name": "...", "words": [...]}`）
+- `DELETE /api/hotwords/{id}`：删除热词库
+
+热词自动去重并忽略空串；会议 WebSocket 连接携带 `hotwords=<库id,逗号分隔>` 时，
+会把选中库的热词合并（最多 200 个）注入 ASR，`ready` 消息返回 `hotword_ids` 与
+`hotwords`（库 id / 名称 / 热词数量）供前端展示。

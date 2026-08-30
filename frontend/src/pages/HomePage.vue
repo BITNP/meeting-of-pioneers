@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { downloadUrl, meetingsApi, speakersApi } from '@/api/client'
+import { downloadUrl, hotwordsApi, meetingsApi, speakersApi } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
-import type { MeetingSummary, Speaker } from '@/types'
+import type { HotwordLibrary, MeetingSummary, Speaker } from '@/types'
 
 const router = useRouter()
 
 const meetings = ref<MeetingSummary[]>([])
 const speakers = ref<Speaker[]>([])
+const hotwords = ref<HotwordLibrary[]>([])
 const loading = ref(true)
 const error = ref('')
 const showCreate = ref(false)
@@ -27,6 +28,9 @@ const totalSpeakers = computed(() =>
 const totalSpeakerVectors = computed(() =>
   speakers.value.reduce((sum, s) => sum + (s.vector_count ?? 0), 0),
 )
+const totalHotwordWords = computed(() =>
+  hotwords.value.reduce((sum, h) => sum + (h.word_count ?? 0), 0),
+)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -34,6 +38,7 @@ async function load(): Promise<void> {
   try {
     meetings.value = (await meetingsApi.list()).meetings
     speakers.value = (await speakersApi.list()).speakers
+    hotwords.value = (await hotwordsApi.list()).hotwords
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -200,6 +205,39 @@ onMounted(load)
             <button class="btn btn-ghost" @click="router.push('/speakers')">
               <AppIcon name="list" :size="16" />
               管理说话人
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="hotword-lib-section">
+        <div class="hotword-lib-card">
+          <div class="hotword-lib-icon"><AppIcon name="flame" :size="24" /></div>
+          <div class="hotword-lib-info">
+            <h2>热词库</h2>
+            <p class="section-sub">
+              为专业术语、人名、产品名等建立热词库；开会时选中对应热词库，
+              识别引擎会优先输出这些热词，提升专有名词的识别准确率。
+            </p>
+          </div>
+          <div class="hotword-lib-stats">
+            <div>
+              <div class="metric-label">热词库</div>
+              <div class="metric-value">{{ hotwords.length }}</div>
+            </div>
+            <div>
+              <div class="metric-label">热词</div>
+              <div class="metric-value">{{ totalHotwordWords }}</div>
+            </div>
+          </div>
+          <div class="hotword-lib-actions">
+            <button class="btn btn-primary" @click="router.push('/hotwords/new')">
+              <AppIcon name="flame" :size="16" />
+              新建热词库
+            </button>
+            <button class="btn btn-ghost" @click="router.push('/hotwords')">
+              <AppIcon name="list" :size="16" />
+              管理热词库
             </button>
           </div>
         </div>

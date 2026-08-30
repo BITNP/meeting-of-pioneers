@@ -25,6 +25,14 @@ const route = useRoute()
           <AppIcon name="users" :size="15" />
           说话人
         </RouterLink>
+        <RouterLink
+          to="/hotwords"
+          class="nav-link"
+          :class="{ active: ['hotwords', 'hotword-new'].includes(route.name as string) }"
+        >
+          <AppIcon name="flame" :size="15" />
+          热词库
+        </RouterLink>
       </nav>
     </header>
     <RouterView />

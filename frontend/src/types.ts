@@ -10,6 +10,8 @@ export interface ServerReady {
   title?: string
   participant_ids?: string[]
   participants?: Array<{ id: string; name: string }>
+  hotword_ids?: string[]
+  hotwords?: Array<{ id: string; name: string; word_count: number }>
   spk_threshold?: number
   min_speaker_audio_s?: number
 }
@@ -83,6 +85,7 @@ export interface MeetingDetail {
   created_at?: string
   updated_at?: string
   participant_ids: string[]
+  hotword_ids: string[]
   spk_threshold: number
 }
 
@@ -106,6 +109,16 @@ export interface Speaker {
   created_at: string
   updated_at: string
   vectors: SpeakerVector[]
+}
+
+/** 热词库：一组热词，会议开始时按库选择后注入 ASR */
+export interface HotwordLibrary {
+  id: string
+  name: string
+  words: string[]
+  word_count: number
+  created_at: string
+  updated_at: string
 }
 
 /** 会议中的一个可信段摘要（用于导入说话人声纹时选择） */

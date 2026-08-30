@@ -1,5 +1,6 @@
 import type {
   HealthInfo,
+  HotwordLibrary,
   MeetingDetail,
   MeetingSegment,
   MeetingSummary,
@@ -89,6 +90,22 @@ export const speakersApi = {
     request<{ ok: boolean }>(`/speakers/${id}/vectors/${vectorId}`, {
       method: 'DELETE',
     }),
+}
+
+export const hotwordsApi = {
+  list: () => request<{ hotwords: HotwordLibrary[] }>('/hotwords'),
+  create: (name: string, words: string[]) =>
+    request<{ hotword: HotwordLibrary }>('/hotwords', {
+      method: 'POST',
+      body: JSON.stringify({ name, words }),
+    }),
+  update: (id: string, payload: { name?: string; words?: string[] }) =>
+    request<{ hotword: HotwordLibrary }>(`/hotwords/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) =>
+    request<{ ok: boolean }>(`/hotwords/${id}`, { method: 'DELETE' }),
 }
 
 export const systemApi = {

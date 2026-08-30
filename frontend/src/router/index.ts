@@ -24,6 +24,16 @@ const router = createRouter({
       name: 'speaker-new',
       component: () => import('@/pages/SpeakerNewPage.vue'),
     },
+    {
+      path: '/hotwords',
+      name: 'hotwords',
+      component: () => import('@/pages/HotwordsPage.vue'),
+    },
+    {
+      path: '/hotwords/new',
+      name: 'hotword-new',
+      component: () => import('@/pages/HotwordNewPage.vue'),
+    },
   ],
 })
 
